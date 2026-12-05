@@ -281,12 +281,34 @@ function delSub(t, endpoint) {
   SpreadsheetApp.flush();
   return { ok: true };
 }
+function sa_() {
+  var p = props_(), raw = p.getProperty('SA_KEY');
+  if (raw) return JSON.parse(raw);
+  var it = DriveApp.getFilesByName('insur-notices-sa.json');
+  if (!it.hasNext()) throw new Error('E:noSa');
+  raw = it.next().getBlob().getDataAsString();
+  p.setProperty('SA_KEY', raw);
+  return JSON.parse(raw);
+}
 function fcmToken_() {
   var c = CacheService.getScriptCache(), k = 'FCMT', v = c.get(k);
   if (v) return v;
-  var t = ScriptApp.getOAuthToken();
-  c.put(k, t, 3000);
-  return t;
+  var sa = sa_(), now = Math.floor(Date.now() / 1000);
+  var b64 = function (o) { return Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, ''); };
+  var unsigned = b64({ alg: 'RS256', typ: 'JWT' }) + '.' + b64({
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600
+  });
+  var jwt = unsigned + '.' + Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(unsigned, sa.private_key)).replace(/=+$/, '');
+  var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post', contentType: 'application/x-www-form-urlencoded', muteHttpExceptions: true,
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }
+  });
+  var d = {};
+  try { d = JSON.parse(res.getContentText()); } catch (e) {}
+  if (!d.access_token) throw new Error('E:fcmAuth:' + String(res.getContentText()).slice(0, 150));
+  c.put(k, d.access_token, Math.max(60, (Number(d.expires_in) || 3600) - 300));
+  return d.access_token;
 }
 function pushOne_(sub, title, body, link) {
   var tok = String(sub.endpoint).split('/').pop();
