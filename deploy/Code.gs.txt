@@ -417,6 +417,20 @@ function diagSubs() {
   return out;
 }
 
+
+function zzTestPush() {
+  var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  var d2 = new Date(t0.getTime() + 2 * 86400000);
+  var a = { row: 2, no: '9001', co: 'شركة اختبار أ', op: 'اختبار', due: t0, left: '1000', phase: 'مستحق', deleted: false, fy: '' };
+  var b = { row: 3, no: '9002', co: 'شركة اختبار ب', op: 'اختبار', due: d2, left: '2000', phase: 'مستحق', deleted: false, fy: '' };
+  var origD = dueSoon_; dueSoon_ = function () { return [{ x: a, diff: 0 }, { x: b, diff: 2 }]; };
+  props_().deleteProperty('SENT_LOG');
+  var r = pushDue();
+  dueSoon_ = origD;
+  Logger.log('ZZTEST2 ' + JSON.stringify(r));
+  return r;
+}
+
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
 
 function diagPush() {
