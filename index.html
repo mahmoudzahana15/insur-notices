@@ -61,4 +61,71 @@ if("serviceWorker" in navigator){window.addEventListener("load",function(){navig
   setTimeout(check,500);setTimeout(check,1500);
 })();
 </script>
+<script>
+(function(){
+  var VAPID='BKfGBtCSdZoApiBZfVUvDjKIhVnbvj6rOMFXJrWWh3IJt1y-7UstH09wwOiiDryuT31l-4VQpQinj7YXuNQKT6Y';
+  function b64(u8){var s='',a=new Uint8Array(u8);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s)}
+  function vkey(){
+    var p=VAPID.replace(/-/g,'+').replace(/_/g,'/'),pad=p.length%4?4-p.length%4:0;
+    for(var i=0;i<pad;i++)p+='=';
+    var raw=atob(p),u=new Uint8Array(raw.length);
+    for(var j=0;j<raw.length;j++)u[j]=raw.charCodeAt(j);
+    return u;
+  }
+  function bar(txt,label,fn){
+    var b=document.getElementById('pbar');
+    if(!b){
+      b=document.createElement('div');b.id='pbar';
+      b.style.cssText='position:fixed;left:10px;right:10px;bottom:84px;z-index:60;background:#0b4f6c;color:#fff;border-radius:16px;padding:11px 13px;font-family:Tajawal,system-ui,sans-serif;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 8px 22px #0b4f6c55';
+      document.body.appendChild(b);
+    }
+    b.style.display='flex';
+    b.innerHTML='<span>'+txt+'</span>';
+    if(fn){
+      var x=document.createElement('button');
+      x.textContent=label;
+      x.style.cssText='background:#fff;color:#0b4f6c;border:0;border-radius:999px;padding:8px 14px;font-family:inherit;font-size:13px;font-weight:700;white-space:nowrap';
+      x.onclick=fn;b.appendChild(x);
+    }
+  }
+  function hide(){var b=document.getElementById('pbar');if(b)b.style.display='none'}
+  function save(sub){
+    return run('saveSub',window.T,{endpoint:sub.endpoint,
+      keys:{p256dh:b64(sub.getKey('p256dh')),auth:b64(sub.getKey('auth'))},ua:navigator.userAgent});
+  }
+  function enable(){
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){bar('الجهاز ده مش بيدعم الإشعارات');return}
+    Notification.requestPermission().then(function(p){
+      if(p!=='granted'){bar('الإشعارات مرفوضة — تقدر تسمح بيها من إعدادات المتصفح');return}
+      navigator.serviceWorker.ready.then(function(reg){
+        reg.pushManager.getSubscription().then(function(ex){
+          var pr=ex?Promise.resolve(ex):reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vkey()});
+          pr.then(function(sub){
+            if(!window.T){bar('سجّل الدخول الأول وبعدين فعّل الإشعارات');return}
+            save(sub).then(function(){bar('🔔 الإشعارات مفعّلة على الجهاز ده');setTimeout(hide,4000)})
+                     .catch(function(){bar('مقدرتش أسجّل الإشعارات، جرّب تاني','إعادة',enable)});
+          }).catch(function(){bar('مقدرتش أفعّل الإشعارات على الجهاز ده');});
+        }).catch(function(){});
+      });
+    }).catch(function(){});
+  }
+  function boot(){
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))return;
+    navigator.serviceWorker.ready.then(function(reg){
+      reg.pushManager.getSubscription().then(function(sub){
+        if(Notification.permission==='granted'&&sub){
+          if(window.T)save(sub).catch(function(){});
+          return;
+        }
+        bar('🔔 فعّل الإشعارات يوصلك تنبيه قبل السداد بيومين','تفعيل',enable);
+      }).catch(function(){});
+    }).catch(function(){});
+  }
+  window.addEventListener('load',function(){
+    setTimeout(boot,2500);setTimeout(boot,9000);setTimeout(boot,20000);
+  });
+  window.PUSH_ENABLE=enable;
+})();
+
+</script>
 </body></html>
