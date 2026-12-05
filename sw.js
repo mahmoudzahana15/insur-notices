@@ -1,4 +1,4 @@
-var C = 'nt-2.31';
+var C = 'nt-2.32';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './logo-lockup.png', './logo-square.png', './logo-lockup-white.png', './logo-square-white.png'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -42,6 +42,7 @@ try {
   messaging.onBackgroundMessage(function (payload) {
     var n = (payload && payload.notification) || {};
     var d = (payload && payload.data) || {};
+    try { var bn = Number(d.badge || 0); if (navigator.setAppBadge) { if (bn > 0) navigator.setAppBadge(bn); else navigator.clearAppBadge && navigator.clearAppBadge(); } } catch (e) {}
     var base = self.registration.scope;
     self.registration.showNotification(n.title || 'إخطارات التأمين', {
       body: n.body || '',
