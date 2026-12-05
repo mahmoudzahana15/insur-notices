@@ -1,4 +1,4 @@
-var C = 'nt-2.38';
+var C = 'nt-2.39';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.webp', './logo-square.webp', './logo-lockup-white.webp', './logo-square-white.webp'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -63,7 +63,9 @@ try {
     var d = (payload && payload.data) || {};
     try { var bn = Number(d.badge || 0); if (navigator.setAppBadge) { if (bn > 0) navigator.setAppBadge(bn); else navigator.clearAppBadge && navigator.clearAppBadge(); } } catch (e) {}
     var base = self.registration.scope;
-    try { saveAlert({ ts: Date.now(), title: n.title || 'إخطارات التأمين', body: n.body || '', no: String(d.no || ''), url: d.url || './' }); } catch (e) {}
+    var aid = 'a' + Date.now() + Math.random().toString(36).slice(2, 6);
+    try { saveAlert({ id: aid, ts: Date.now(), title: n.title || 'إخطارات التأمين', body: n.body || '', no: String(d.no || ''), url: d.url || './' }); } catch (e) {}
+    var deep = new URL('./?a=' + aid + (d.no ? '&n=' + encodeURIComponent(d.no) : ''), base).href;
     self.registration.showNotification(n.title || 'إخطارات التأمين', {
       body: n.body || '',
       icon: new URL('icon-192.png', base).href,
@@ -72,7 +74,7 @@ try {
       lang: 'ar',
       tag: 'insur-' + (d.tag || (Date.now() + '-' + Math.random().toString(36).slice(2, 8))),
       renotify: true,
-      data: { url: d.url || './' }
+      data: { url: deep, aid: aid, no: String(d.no || '') }
     });
   });
 } catch (e) {}
@@ -80,11 +82,16 @@ try {
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var base = self.registration.scope;
-  var u = (e.notification.data && e.notification.data.url) || './';
+  var data = e.notification.data || {};
+  var u = data.url || './?a=';
   var target = new URL(u, base).href;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {
-      if (list[i].url.indexOf(base) === 0) { try { list[i].focus(); } catch (_) {} return; }
+      var c = list[i];
+      if (c.url && c.url.indexOf(base) === 0) {
+        var msg = { type: 'insOpenAlert', url: target, aid: data.aid || '', no: data.no || '' };
+        return Promise.resolve(c.focus()).then(function () { try { c.postMessage(msg); } catch (_) {} });
+      }
     }
     return clients.openWindow(target);
   }));
