@@ -369,9 +369,13 @@ function pushDue() {
 }
 function testPush(t) {
   if (t) auth_(t);
-  var subs = listSubs_();
-  var r = subs.length ? pushOne_(subs[0], 'تجربة إشعار — إخطارات التأمين', 'لو شفت الرسالة دي يبقى الإشعارات شغالة على الجهاز ده.', './') : { code: 0, body: 'no subs' };
-  return { subs: subs.length, code: r.code, body: r.body };
+  var subs = listSubs_(), out = [];
+  subs.slice().reverse().forEach(function (s) {
+    var r = pushOne_(s, 'تجربة إشعار — إخطارات التأمين', 'لو شفت الرسالة دي يبقى الإشعارات شغالة على الجهاز ده.', './');
+    out.push({ row: s.row, tail: String(s.endpoint).slice(-6), code: r.code, body: String(r.body).slice(0, 160) });
+  });
+  Logger.log('TESTPUSH ' + JSON.stringify(out));
+  return out;
 }
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
 
