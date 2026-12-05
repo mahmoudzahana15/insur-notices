@@ -347,25 +347,46 @@ function dueSoon_() {
   });
   return out;
 }
+function sentKey_(kind, no) { return kind + ':' + String(no); }
+function sentToday_() {
+  var p = props_(), raw = p.getProperty('SENT_LOG') || '{}', all = {};
+  try { all = JSON.parse(raw) || {}; } catch (e) { all = {}; }
+  var t = cairoDay_();
+  return { day: t, map: all[t] || {}, all: all };
+}
+function cairoDay_() {
+  return Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd');
+}
+function markSent_(st, kind, no) {
+  var all = st.all, day = st.day;
+  all[day] = all[day] || {};
+  all[day][sentKey_(kind, no)] = 1;
+  var keep = {}, keys = Object.keys(all).sort().slice(-7);
+  keys.forEach(function (k) { keep[k] = all[k]; });
+  props_().setProperty('SENT_LOG', JSON.stringify(keep));
+}
 function pushDue() {
   var items = dueSoon_();
   if (!items.length) return { items: 0, sent: 0 };
   var subs = listSubs_();
   if (!subs.length) return { items: items.length, sent: 0, subs: 0 };
-  var sent = 0, dead = [], err = '';
+  var st = sentToday_(), sent = 0, skip = 0, dead = [], err = '';
   items.forEach(function (it) {
-    var x = it.x;
-    var title = it.diff === 0 ? ('النهارده آخر ميعاد لسداد إخطار ' + x.no) : ('باقي يومين على سداد إخطار ' + x.no);
-    var body = x.co + (x.op ? ' — ' + x.op : '') + (x.left ? ' · المتبقي ' + x.left : '');
+    var x = it.x, kind = it.diff === 0 ? 'D0' : 'D2';
+    if (st.map[sentKey_(kind, x.no)]) { skip++; return; }
+    var title = it.diff === 0 ? ('إخطار ' + x.no + ' — آخر ميعاد النهارده') : ('إخطار ' + x.no + ' — باقي يومين');
+    var body = x.co + (x.left ? ' · المتبقي ' + x.left : '');
+    var ok = 0;
     subs.forEach(function (s) {
       var r = pushOne_(s, title, body, './');
-      if (r.code === 200) sent++;
+      if (r.code === 200) ok++;
       else if (r.code === 404 || r.code === 410) dead.push(s.row);
       else err = r.code + ':' + r.body;
     });
+    if (ok) { sent += ok; markSent_(st, kind, x.no); }
   });
   dead.forEach(function (row) { try { subsSheet_().getRange(row, 6).setValue('FALSE'); } catch (e) {} });
-  return { items: items.length, subs: subs.length, sent: sent, dead: dead.length, err: err };
+  return { items: items.length, subs: subs.length, sent: sent, skipped: skip, dead: dead.length, err: err };
 }
 function testPush(t) {
   if (t) auth_(t);
@@ -395,6 +416,29 @@ function diagSubs() {
   Logger.log('DIAGSUBS ' + JSON.stringify(out));
   return out;
 }
+
+function zzTestPush() {
+  var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  var d2 = new Date(t0.getTime() + 2 * 86400000), dm = new Date(t0.getTime() - 5 * 86400000);
+  var rows = [
+    { row: 2, no: '9001', co: 'شركة اختبار أ', op: 'اختبار', due: t0, left: '1000', phase: 'مستحق', deleted: false, fy: '' },
+    { row: 3, no: '9002', co: 'شركة اختبار ب', op: 'اختبار', due: d2, left: '2000', phase: 'مستحق', deleted: false, fy: '' },
+    { row: 4, no: '9003', co: 'شركة اختبار ج', op: 'اختبار', due: t0, left: '3000', phase: 'خلص', deleted: false, fy: '' },
+    { row: 5, no: '9004', co: 'شركة اختبار د', op: 'اختبار', due: dm, left: '4000', phase: 'مستحق', deleted: false, fy: '' },
+    { row: 6, no: '9005', co: 'شركة اختبار هـ', op: 'اختبار', due: t0, left: '5000', phase: 'مستحق', deleted: true, fy: '' }
+  ];
+  var origR = rawRows_; rawRows_ = function () { return rows; };
+  var sel = dueSoon_().map(function (it) { return it.x.no + '@' + it.diff; });
+  var origD = dueSoon_; dueSoon_ = function () { return [{ x: rows[0], diff: 0 }, { x: rows[1], diff: 2 }]; };
+  props_().deleteProperty('SENT_LOG');
+  var r1 = pushDue();
+  var r2 = pushDue();
+  dueSoon_ = origD; rawRows_ = origR;
+  var out = { selected: sel, first: r1, second: r2 };
+  Logger.log('ZZTEST ' + JSON.stringify(out));
+  return out;
+}
+
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
 
 function diagPush() {
