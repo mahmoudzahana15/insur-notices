@@ -221,6 +221,9 @@ var PAGE = '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" ty
 
 // ---------- إشعارات Web Push (FCM) ----------
 var SH_SUB = 'الإشعارات', FCM_PROJECT = 'insur-notices', LEAD_DAYS = 2, ALERT_HOUR = 9;
+var SITE_BASE = 'https://insur-notices.web.app/';
+var PUSH_ICON = SITE_BASE + 'icon-192.png';
+var PUSH_BADGE = SITE_BASE + 'badge-96.png';
 
 function tz_() { return ss_().getSpreadsheetTimeZone() || 'Africa/Cairo'; }
 function ymd_(d) { return Utilities.formatDate(d, tz_(), 'yyyy-MM-dd'); }
@@ -325,7 +328,15 @@ function pushOne_(sub, title, body, link, badge) {
     message: {
       token: tok,
       notification: { title: title, body: body },
-      webpush: { fcm_options: { link: link || './' } },
+      webpush: {
+        notification: {
+          icon: PUSH_ICON,
+          badge: PUSH_BADGE,
+          dir: 'rtl',
+          lang: 'ar'
+        },
+        fcm_options: { link: link || './' }
+      },
       data: { url: link || './', badge: String(badge || 0) }
     }
   };
