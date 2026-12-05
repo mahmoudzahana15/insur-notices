@@ -1,4 +1,4 @@
-var C = 'nt-2.30';
+var C = 'nt-2.31';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './logo-lockup.png', './logo-square.png', './logo-lockup-white.png', './logo-square-white.png'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -49,7 +49,7 @@ try {
       badge: new URL('icon-192.png', base).href,
       dir: 'rtl',
       lang: 'ar',
-      tag: 'insur-' + Date.now(),
+      tag: 'insur-' + (d.tag || (Date.now() + '-' + Math.random().toString(36).slice(2, 8))),
       renotify: true,
       data: { url: d.url || './' }
     });
