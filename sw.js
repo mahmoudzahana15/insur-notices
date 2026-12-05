@@ -1,4 +1,4 @@
-var C = 'nt-2.41';
+var C = 'nt-2.42';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.webp', './logo-square.webp', './logo-lockup-white.webp', './logo-square-white.webp'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -76,6 +76,15 @@ try {
       renotify: true,
       data: { url: deep, aid: aid, no: String(d.no || '') }
     });
+    // FCM SDK auto-displays the 'notification' payload too; close that copy so the user gets exactly one.
+    var kill = function () {
+      return self.registration.getNotifications().then(function (list) {
+        list.forEach(function (x) { try { if (x.data && x.data.FCM_MSG) x.close(); } catch (_) {} });
+      }).catch(function () {});
+    };
+    kill();
+    setTimeout(kill, 350);
+    setTimeout(kill, 1200);
   });
 } catch (e) {}
 
