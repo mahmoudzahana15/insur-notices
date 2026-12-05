@@ -417,28 +417,6 @@ function diagSubs() {
   return out;
 }
 
-function zzTestPush() {
-  var t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  var d2 = new Date(t0.getTime() + 2 * 86400000), dm = new Date(t0.getTime() - 5 * 86400000);
-  var rows = [
-    { row: 2, no: '9001', co: 'شركة اختبار أ', op: 'اختبار', due: t0, left: '1000', phase: 'مستحق', deleted: false, fy: '' },
-    { row: 3, no: '9002', co: 'شركة اختبار ب', op: 'اختبار', due: d2, left: '2000', phase: 'مستحق', deleted: false, fy: '' },
-    { row: 4, no: '9003', co: 'شركة اختبار ج', op: 'اختبار', due: t0, left: '3000', phase: 'خلص', deleted: false, fy: '' },
-    { row: 5, no: '9004', co: 'شركة اختبار د', op: 'اختبار', due: dm, left: '4000', phase: 'مستحق', deleted: false, fy: '' },
-    { row: 6, no: '9005', co: 'شركة اختبار هـ', op: 'اختبار', due: t0, left: '5000', phase: 'مستحق', deleted: true, fy: '' }
-  ];
-  var origR = rawRows_; rawRows_ = function () { return rows; };
-  var sel = dueSoon_().map(function (it) { return it.x.no + '@' + it.diff; });
-  var origD = dueSoon_; dueSoon_ = function () { return [{ x: rows[0], diff: 0 }, { x: rows[1], diff: 2 }]; };
-  props_().deleteProperty('SENT_LOG');
-  var r1 = pushDue();
-  var r2 = pushDue();
-  dueSoon_ = origD; rawRows_ = origR;
-  var out = { selected: sel, first: r1, second: r2 };
-  Logger.log('ZZTEST ' + JSON.stringify(out));
-  return out;
-}
-
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
 
 function diagPush() {
