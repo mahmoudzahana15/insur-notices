@@ -126,7 +126,7 @@ function addNotice(t, d) {
     sh.getRange(r, 9).setValue(total);
     sh.getRange(r, 12, 1, 2).setValues([[stamps, d.cur]]);
     SpreadsheetApp.flush();
-    trySync_();
+    tryPush_();
     return { ok: true, row: r };
   } finally { lock.releaseLock(); }
 }
@@ -152,7 +152,7 @@ function addPayment(t, d) {
     sh.getRange(r, 6, 1, 2).setValues([[d.place || '', d.notes || '']]);
     var fyCell = sh.getRange(r, 9); fyCell.setValue(d.fy);
     SpreadsheetApp.flush();
-    trySync_();
+    tryPush_();
     return { ok: true, row: r };
   } finally { lock.releaseLock(); }
 }
@@ -167,7 +167,7 @@ function setLegal(t, no, fy, on) {
     if (Number(on) === 1) { if (!c.getValue()) c.setValue(new Date()); }
     else c.clearContent();
     SpreadsheetApp.flush();
-    trySync_();
+    tryPush_();
     return { ok: true, row: n.row };
   } finally { lock.releaseLock(); }
 }
@@ -210,21 +210,11 @@ var PAGE = '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" ty
 + 'function chg(){run("changePassword",T,$("s0").value,$("s1").value,$("s2").value).then(function(){MSG="<div class=ok>"+t("changed")+"</div>";draw()}).catch(function(e){MSG="<div class=err>"+esc(tr(e))+"</div>";draw()})}'
 + 'start();</script></body></html>';
 
-// ---------- تنبيهات الكالندر والإيميل (إشعارات والتطبيق مقفول) ----------
-var CAL_NAME = 'إخطارات التأمين', ALERT_HOUR = 9, LEAD_DAYS = 2, EV_MIN = 30;
+// ---------- إشعارات Web Push (FCM) ----------
+var SH_SUB = 'الإشعارات', FCM_PROJECT = 'insur-notices', LEAD_DAYS = 2, ALERT_HOUR = 9;
 
 function tz_() { return ss_().getSpreadsheetTimeZone() || 'Africa/Cairo'; }
 function ymd_(d) { return Utilities.formatDate(d, tz_(), 'yyyy-MM-dd'); }
-function cal_() {
-  var p = props_(), id = p.getProperty('CAL_ID'), cal = null;
-  if (id) { try { cal = CalendarApp.getCalendarById(id); } catch (e) { cal = null; } }
-  if (!cal) {
-    var f = CalendarApp.getCalendarsByName(CAL_NAME);
-    cal = f.length ? f[0] : CalendarApp.createCalendar(CAL_NAME, { summary: 'تنبيهات مواعيد سداد إخطارات التأمين النهائي' });
-    p.setProperty('CAL_ID', cal.getId());
-  }
-  return cal;
-}
 function dueOf_(v) {
   if (v instanceof Date && !isNaN(v.getTime())) return v;
   var s = String(v || '').trim(); if (!s) return null;
@@ -236,98 +226,128 @@ function rawRows_() {
   var v = ss_().getSheetByName(SH_N).getRange(2, 1, 1000, 30).getValues(), out = [];
   for (var i = 0; i < v.length; i++) {
     var r = v[i]; if (r[0] === '' || r[0] === null) continue;
-    out.push({ row: i + 2, no: String(r[0]).trim(), co: String(r[1] || ''), op: String(r[2] || ''), who: String(r[3] || ''),
+    out.push({ row: i + 2, no: String(r[0]).trim(), co: String(r[1] || ''), op: String(r[2] || ''),
       due: dueOf_(r[5]), left: String(r[14] == null ? '' : r[14]), phase: String(r[17] || ''),
-      deleted: String(r[23]).toUpperCase() === 'TRUE', fy: String(r[24] || ''), status: String(r[27] || '') });
+      deleted: String(r[23]).toUpperCase() === 'TRUE', fy: String(r[24] || '') });
   }
   return out;
 }
 function active_(x) { return !x.deleted && x.due && x.phase.indexOf('خلص') !== 0 && x.phase.indexOf('اتلغت') !== 0; }
-function evTitle_(x) { return 'سداد إخطار ' + x.no + ' — ' + x.co; }
-function evDesc_(x) {
-  return 'إخطار رقم ' + x.no + (x.fy ? ' (سنة مالية ' + x.fy + ')' : '') + '\n' + (x.op ? 'العملية: ' + x.op + '\n' : '') +
-    (x.who ? 'المسؤول: ' + x.who + '\n' : '') + 'المتبقي: ' + (x.left || '') + '\n' + (x.status ? 'الحالة: ' + x.status + '\n' : '') +
-    'من تطبيق إخطارات التأمين النهائي';
+
+function subsSheet_() {
+  var ss = ss_(), sh = ss.getSheetByName(SH_SUB);
+  if (!sh) {
+    sh = ss.insertSheet(SH_SUB);
+    sh.getRange(1, 1, 1, 7).setValues([['التاريخ', 'endpoint', 'p256dh', 'auth', 'الجهاز', 'مفعّل', 'آخر إرسال']]);
+    try { sh.hideSheet(); } catch (e) {}
+  }
+  return sh;
 }
-function setRem_(ev) {
-  try { ev.removeAllReminders(); } catch (e) {}
-  var m = LEAD_DAYS * 24 * 60;
-  try { ev.addPopupReminder(m); } catch (e) {}
-  try { ev.addEmailReminder(m); } catch (e) {}
-  try { ev.addPopupReminder(0); } catch (e) {}
-  try { ev.addEmailReminder(0); } catch (e) {}
+function listSubs_() {
+  var sh = subsSheet_(), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  var v = sh.getRange(2, 1, n, 7).getValues(), out = [];
+  for (var i = 0; i < v.length; i++) {
+    var r = v[i];
+    if (!r[1] || String(r[5]).toUpperCase() !== 'TRUE') continue;
+    out.push({ row: i + 2, endpoint: String(r[1]) });
+  }
+  return out;
 }
-function mailOnce_(kind, key, x, when) {
-  var p = props_(), id = 'M_' + kind + '_' + key, today = ymd_(new Date());
-  if (p.getProperty(id) === today) return;
-  var to = p.getProperty('OWNER_EMAIL') || Session.getEffectiveUser().getEmail();
-  if (!to) return;
-  var ttl = kind === 'D2' ? ('باقي يومين على سداد إخطار ' + x.no) : ('النهارده آخر ميعاد لسداد إخطار ' + x.no);
-  MailApp.sendEmail({ to: to, subject: 'تنبيه: ' + ttl + ' — ' + x.co,
-    body: ttl + '\n\n' + evDesc_(x) + '\n\nميعاد السداد: ' + ymd_(x.due) + '\n' });
-  p.setProperty(id, today);
-}
-function syncAlerts() {
-  var c0 = CacheService.getScriptCache();
-  if (c0.get('SYNCING')) return { skipped: true };
-  c0.put('SYNCING', '1', 45);
+function saveSub(t, sub) {
+  auth_(t);
+  if (!sub || !sub.endpoint) throw new Error('E:noSub');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var p = props_(), cal = cal_(), map;
-    try { map = JSON.parse(p.getProperty('SYNC_MAP') || '{}'); } catch (e) { map = {}; }
-    var list = rawRows_(), seen = {}, c = 0, u = 0, d = 0, today = ymd_(new Date());
-    list.forEach(function (x) {
-      if (!active_(x)) return;
-      var key = x.no + '|' + x.fy; seen[key] = 1;
-      var st = new Date(x.due.getFullYear(), x.due.getMonth(), x.due.getDate(), ALERT_HOUR, 0, 0);
-      var en = new Date(st.getTime() + EV_MIN * 60000);
-      var title = evTitle_(x), desc = evDesc_(x), h = title + '§' + desc + '§' + st.getTime();
-      var rec = map[key], ev = null;
-      if (rec && rec.id) { try { ev = cal.getEventById(rec.id); } catch (e) { ev = null; } }
-      if (ev) {
-        if (rec.h !== h) { ev.setTitle(title); ev.setDescription(desc); ev.setTime(st, en); setRem_(ev); rec.h = h; u++; }
-        rec.id = ev.getId();
-      } else {
-        var ne = cal.createEvent(title, st, en, { description: desc });
-        setRem_(ne); map[key] = { id: ne.getId(), h: h }; c++;
-      }
-      var two = new Date(x.due.getFullYear(), x.due.getMonth(), x.due.getDate() - LEAD_DAYS, ALERT_HOUR, 0, 0);
-      if (ymd_(two) === today) mailOnce_('D2', key, x, two);
-      if (ymd_(x.due) === today) mailOnce_('D0', key, x, st);
+    var sh = subsSheet_(), n = Math.max(sh.getLastRow() - 1, 0), found = 0;
+    if (n > 0) {
+      var v = sh.getRange(2, 1, n, 7).getValues();
+      for (var i = 0; i < v.length; i++) if (String(v[i][1]) === String(sub.endpoint)) { found = i + 2; break; }
+    }
+    var row = [new Date(), String(sub.endpoint), String((sub.keys || {}).p256dh || ''), String((sub.keys || {}).auth || ''),
+      String(sub.ua || '').slice(0, 120), 'TRUE', ''];
+    if (found) sh.getRange(found, 1, 1, 7).setValues([row]);
+    else sh.getRange(sh.getLastRow() + 1, 1, 1, 7).setValues([row]);
+    SpreadsheetApp.flush();
+    return { ok: true, subs: listSubs_().length };
+  } finally { lock.releaseLock(); }
+}
+function delSub(t, endpoint) {
+  auth_(t);
+  var sh = subsSheet_(), n = Math.max(sh.getLastRow() - 1, 0);
+  if (n < 1) return { ok: true };
+  var v = sh.getRange(2, 1, n, 7).getValues();
+  for (var i = 0; i < v.length; i++) if (String(v[i][1]) === String(endpoint)) { sh.getRange(i + 2, 6).setValue('FALSE'); }
+  SpreadsheetApp.flush();
+  return { ok: true };
+}
+function fcmToken_() {
+  var c = CacheService.getScriptCache(), k = 'FCMT', v = c.get(k);
+  if (v) return v;
+  var t = ScriptApp.getOAuthToken();
+  c.put(k, t, 3000);
+  return t;
+}
+function pushOne_(sub, title, body, link) {
+  var tok = String(sub.endpoint).split('/').pop();
+  var payload = {
+    message: {
+      token: tok,
+      notification: { title: title, body: body },
+      webpush: { fcm_options: { link: link || './' } },
+      data: { url: link || './' }
+    }
+  };
+  var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + FCM_PROJECT + '/messages:send', {
+    method: 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + fcmToken_() },
+    payload: JSON.stringify(payload), muteHttpExceptions: true
+  });
+  return { code: res.getResponseCode(), body: String(res.getContentText()).slice(0, 300) };
+}
+function dueSoon_() {
+  var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  var out = [];
+  rawRows_().forEach(function (x) {
+    if (!active_(x)) return;
+    var d = new Date(x.due.getFullYear(), x.due.getMonth(), x.due.getDate());
+    var diff = Math.round((d.getTime() - t0.getTime()) / 86400000);
+    if (diff === LEAD_DAYS || diff === 0) out.push({ x: x, diff: diff });
+  });
+  return out;
+}
+function pushDue() {
+  var items = dueSoon_();
+  if (!items.length) return { items: 0, sent: 0 };
+  var subs = listSubs_();
+  if (!subs.length) return { items: items.length, sent: 0, subs: 0 };
+  var sent = 0, dead = [], err = '';
+  items.forEach(function (it) {
+    var x = it.x;
+    var title = it.diff === 0 ? ('النهارده آخر ميعاد لسداد إخطار ' + x.no) : ('باقي يومين على سداد إخطار ' + x.no);
+    var body = x.co + (x.op ? ' — ' + x.op : '') + (x.left ? ' · المتبقي ' + x.left : '');
+    subs.forEach(function (s) {
+      var r = pushOne_(s, title, body, './');
+      if (r.code === 200) sent++;
+      else if (r.code === 404 || r.code === 410) dead.push(s.row);
+      else err = r.code + ':' + r.body;
     });
-    Object.keys(map).forEach(function (k) {
-      if (seen[k]) return;
-      var rec = map[k], ev = null;
-      if (rec && rec.id) { try { ev = cal.getEventById(rec.id); } catch (e) { ev = null; } }
-      if (ev) { try { ev.deleteEvent(); } catch (e) {} }
-      delete map[k]; d++;
-    });
-    p.setProperty('SYNC_MAP', JSON.stringify(map));
-    return { created: c, updated: u, removed: d, total: Object.keys(map).length };
-  } finally { c0.remove('SYNCING'); }
+  });
+  dead.forEach(function (row) { try { subsSheet_().getRange(row, 6).setValue('FALSE'); } catch (e) {} });
+  return { items: items.length, subs: subs.length, sent: sent, dead: dead.length, err: err };
 }
-function trySync_() { try { syncAlerts(); } catch (e) { Logger.log('sync fail: ' + e); } }
-function setupAlerts() {
-  var p = props_(), cal = cal_();
-  if (!p.getProperty('OWNER_EMAIL')) p.setProperty('OWNER_EMAIL', Session.getEffectiveUser().getEmail() || '');
-  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'syncAlerts'; });
-  if (!has) ScriptApp.newTrigger('syncAlerts').timeBased().everyDays(1).atHour(6).create();
-  var r = syncAlerts();
-  return { calendar: cal.getName(), created: r.created, updated: r.updated, removed: r.removed, total: r.total };
+function testPush(t) {
+  if (t) auth_(t);
+  var subs = listSubs_();
+  var r = subs.length ? pushOne_(subs[0], 'تجربة إشعار — إخطارات التأمين', 'لو شفت الرسالة دي يبقى الإشعارات شغالة على الجهاز ده.', './') : { code: 0, body: 'no subs' };
+  return { subs: subs.length, code: r.code, body: r.body };
 }
-function testAlert() {
-  var cal = cal_(), st = new Date();
-  st.setDate(st.getDate() + LEAD_DAYS); st.setHours(ALERT_HOUR, 0, 0, 0);
-  var ev = cal.createEvent('تجربة تنبيه — إخطارات التأمين', st, new Date(st.getTime() + EV_MIN * 60000),
-    { description: 'حدث تجريبي للتأكد إن التنبيهين شغالين. بيتحذف بعد الاختبار.' });
-  setRem_(ev); props_().setProperty('TEST_EV', ev.getId());
-  return { id: ev.getId(), when: String(st) };
-}
-function deleteTest() {
-  var p = props_(), id = p.getProperty('TEST_EV');
-  if (!id) return { ok: false };
-  var ev = null; try { ev = cal_().getEventById(id); } catch (e) {}
-  if (ev) ev.deleteEvent();
-  p.deleteProperty('TEST_EV'); return { ok: true };
+function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
+function setupPush() {
+  var sh = subsSheet_();
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'pushDue'; });
+  if (!has) ScriptApp.newTrigger('pushDue').timeBased().everyDays(1).atHour(ALERT_HOUR).create();
+  return { subs: listSubs_().length, rows: Math.max(sh.getLastRow() - 1, 0), trigger: has ? 'exists' : 'created' };
 }
 
 // ---------- JSONP API (للـ PWA على استضافة ثابتة) ----------
@@ -337,7 +357,7 @@ function api_(q) {
   try {
     var fns = { status: status, login: login, createPassword: createPassword, getAll: getAll,
       addNotice: addNotice, addPayment: addPayment, setLegal: setLegal, setPrefs: setPrefs,
-      changePassword: changePassword, syncAlerts: syncAlerts };
+      changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush };
     var fn = String(q.fn || '');
     if (!fns.hasOwnProperty(fn)) throw new Error('E:fn');
     var args = q.args ? JSON.parse(q.args) : [];
