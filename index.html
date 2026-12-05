@@ -64,14 +64,8 @@ if("serviceWorker" in navigator){window.addEventListener("load",function(){navig
 <script>
 (function(){
   var VAPID='BKfGBtCSdZoApiBZfVUvDjKIhVnbvj6rOMFXJrWWh3IJt1y-7UstH09wwOiiDryuT31l-4VQpQinj7YXuNQKT6Y';
-  function b64(u8){var s='',a=new Uint8Array(u8);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s)}
-  function vkey(){
-    var p=VAPID.replace(/-/g,'+').replace(/_/g,'/'),pad=p.length%4?4-p.length%4:0;
-    for(var i=0;i<pad;i++)p+='=';
-    var raw=atob(p),u=new Uint8Array(raw.length);
-    for(var j=0;j<raw.length;j++)u[j]=raw.charCodeAt(j);
-    return u;
-  }
+  var CFG={apiKey:'AIzaSyAnx3p9f36dbnazyz0BxIR_ki2M61L5_5o',authDomain:'insur-notices.firebaseapp.com',projectId:'insur-notices',storageBucket:'insur-notices.firebasestorage.app',messagingSenderId:'1059451294294',appId:'1:1059451294294:web:f9084554b1eb9611a4a1f7'};
+  var SDKBASE='https://www.gstatic.com/firebasejs/10.12.2/';
   function bar(txt,label,fn){
     var b=document.getElementById('pbar');
     if(!b){
@@ -89,41 +83,48 @@ if("serviceWorker" in navigator){window.addEventListener("load",function(){navig
     }
   }
   function hide(){var b=document.getElementById('pbar');if(b)b.style.display='none'}
-  function save(sub){
-    return run('saveSub',window.T,{endpoint:sub.endpoint,
-      keys:{p256dh:b64(sub.getKey('p256dh')),auth:b64(sub.getKey('auth'))},ua:navigator.userAgent});
+  function save(tok){
+    return run('saveSub',window.T,{endpoint:tok,keys:{},ua:navigator.userAgent});
+  }
+  function getTok(reg){
+    return import(SDKBASE+'firebase-app.js').then(function(a){
+      return import(SDKBASE+'firebase-messaging.js').then(function(m){
+        var app;
+        try{app=(a.getApps()&&a.getApps().length)?a.getApp():a.initializeApp(CFG)}catch(e){app=a.initializeApp(CFG)}
+        return m.isSupported().then(function(ok){
+          if(!ok)throw new Error('unsupported');
+          return m.getToken(m.getMessaging(app),{vapidKey:VAPID,serviceWorkerRegistration:reg});
+        });
+      });
+    });
   }
   function enable(){
-    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){bar('الجهاز ده مش بيدعم الإشعارات');return}
+    if(!('Notification' in window)||!('serviceWorker' in navigator)){bar('الجهاز ده مش بيدعم الإشعارات');return}
     Notification.requestPermission().then(function(p){
       if(p!=='granted'){bar('الإشعارات مرفوضة — تقدر تسمح بيها من إعدادات المتصفح');return}
-      navigator.serviceWorker.ready.then(function(reg){
-        reg.pushManager.getSubscription().then(function(ex){
-          var pr=ex?ex.unsubscribe().then(function(){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vkey()})}):reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vkey()});
-          pr.then(function(sub){
-            if(!window.T){bar('سجّل الدخول الأول وبعدين فعّل الإشعارات');return}
-            save(sub).then(function(){bar('🔔 الإشعارات مفعّلة على الجهاز ده');setTimeout(hide,4000)})
-                     .catch(function(){bar('مقدرتش أسجّل الإشعارات، جرّب تاني','إعادة',enable)});
-          }).catch(function(){bar('مقدرتش أفعّل الإشعارات على الجهاز ده');});
-        }).catch(function(){});
-      });
+      bar('بنجهّز الإشعارات…');
+      navigator.serviceWorker.register('./sw.js').then(function(reg){
+        return navigator.serviceWorker.ready.then(function(){return reg});
+      }).then(function(reg){
+        return reg.pushManager.getSubscription().then(function(ex){return ex?ex.unsubscribe():null}).then(function(){return getTok(reg)});
+      }).then(function(tok){
+        if(!tok)throw new Error('notok');
+        if(!window.T){bar('سجّل الدخول الأول وبعدين فعّل الإشعارات');return}
+        return save(tok).then(function(){bar('🔔 الإشعارات مفعّلة');setTimeout(hide,4000)});
+      }).catch(function(){bar('مقدرتش أفعّل الإشعارات، جرّب تاني','إعادة',enable)});
     }).catch(function(){});
   }
   function boot(){
-    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))return;
-    navigator.serviceWorker.ready.then(function(reg){
-      reg.pushManager.getSubscription().then(function(sub){
-        if(Notification.permission==='granted'&&sub){
-          if(window.T)save(sub).catch(function(){});
-          return;
-        }
-        bar('🔔 فعّل الإشعارات يوصلك تنبيه قبل السداد بيومين','تفعيل',enable);
-      }).catch(function(){});
-    }).catch(function(){});
+    if(!('Notification' in window)||!('serviceWorker' in navigator))return;
+    if(Notification.permission==='granted'){
+      navigator.serviceWorker.ready.then(function(reg){
+        return getTok(reg).then(function(tok){if(tok&&window.T)return save(tok)}).catch(function(){});
+      });
+      return;
+    }
+    bar('🔔 فعّل الإشعارات يوصلك تنبيه قبل السداد بيومين','تفعيل',enable);
   }
-  window.addEventListener('load',function(){
-    setTimeout(boot,2500);setTimeout(boot,9000);setTimeout(boot,20000);
-  });
+  window.addEventListener('load',function(){setTimeout(boot,2500);setTimeout(boot,9000);});
   window.PUSH_ENABLE=enable;
 })();
 
