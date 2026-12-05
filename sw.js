@@ -1,4 +1,4 @@
-var C = 'nt-2.34';
+var C = 'nt-2.35';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.png', './logo-square.png', './logo-lockup-white.png', './logo-square-white.png'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -34,6 +34,25 @@ self.addEventListener('fetch', function (e) {
   }));
 });
 
+function saveAlert(rec) {
+  try {
+    var r = indexedDB.open('insur_alerts', 1);
+    r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('alerts')) db.createObjectStore('alerts', { keyPath: 'id', autoIncrement: true }); };
+    r.onsuccess = function () {
+      var db = r.result;
+      try {
+        var tx = db.transaction('alerts', 'readwrite'), st = tx.objectStore('alerts');
+        st.add(rec);
+        st.count().onsuccess = function (e) {
+          var n = e.target.result || 0;
+          if (n > 120) { var c = st.openCursor(); c.onsuccess = function (ev) { var cur = ev.target.result; if (cur && n-- > 120) { cur.delete(); cur.continue(); } }; }
+        };
+        tx.oncomplete = function () { db.close(); };
+      } catch (e) { db.close(); }
+    };
+  } catch (e) {}
+}
+
 try {
   importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
   importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
@@ -44,6 +63,7 @@ try {
     var d = (payload && payload.data) || {};
     try { var bn = Number(d.badge || 0); if (navigator.setAppBadge) { if (bn > 0) navigator.setAppBadge(bn); else navigator.clearAppBadge && navigator.clearAppBadge(); } } catch (e) {}
     var base = self.registration.scope;
+    try { saveAlert({ ts: Date.now(), title: n.title || 'إخطارات التأمين', body: n.body || '', no: String(d.no || ''), url: d.url || './' }); } catch (e) {}
     self.registration.showNotification(n.title || 'إخطارات التأمين', {
       body: n.body || '',
       icon: new URL('icon-192.png', base).href,
