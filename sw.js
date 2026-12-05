@@ -1,4 +1,4 @@
-var C = 'nt-v6';
+var C = 'nt-v7';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './logo-lockup.png', './logo-square.png', './logo-lockup-white.png', './logo-square-white.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(C).then(function (c) { return c.addAll(ASSETS); }).catch(function(){}).then(function () { return self.skipWaiting(); }));
@@ -29,26 +29,27 @@ self.addEventListener('fetch', function (e) {
   }));
 });
 
-self.addEventListener('push', function (e) {
-  var d = {};
-  try { d = e.data.json(); } catch (_) { try { d = { notification: { body: e.data.text() } }; } catch (__) { d = {}; } }
-  var n = d.notification || {};
-  var data = d.data || {};
-  var base = self.registration.scope;
-  var title = n.title || 'إخطارات التأمين';
-  var body = n.body || '';
-  var link = (d.fcmOptions && d.fcmOptions.link) || data.url || './';
-  e.waitUntil(self.registration.showNotification(title, {
-    body: body,
-    icon: new URL('icon-192.png', base).href,
-    badge: new URL('icon-192.png', base).href,
-    dir: 'rtl',
-    lang: 'ar',
-    tag: 'insur-' + Date.now(),
-    renotify: true,
-    data: { url: link }
-  }));
-});
+try {
+  importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+  importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+  firebase.initializeApp({apiKey:'AIzaSyAnx3p9f36dbnazyz0BxIR_ki2M61L5_5o',authDomain:'insur-notices.firebaseapp.com',projectId:'insur-notices',storageBucket:'insur-notices.firebasestorage.app',messagingSenderId:'1059451294294',appId:'1:1059451294294:web:f9084554b1eb9611a4a1f7'});
+  var messaging = firebase.messaging();
+  messaging.onBackgroundMessage(function (payload) {
+    var n = (payload && payload.notification) || {};
+    var d = (payload && payload.data) || {};
+    var base = self.registration.scope;
+    self.registration.showNotification(n.title || 'إخطارات التأمين', {
+      body: n.body || '',
+      icon: new URL('icon-192.png', base).href,
+      badge: new URL('icon-192.png', base).href,
+      dir: 'rtl',
+      lang: 'ar',
+      tag: 'insur-' + Date.now(),
+      renotify: true,
+      data: { url: d.url || './' }
+    });
+  });
+} catch (e) {}
 
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
