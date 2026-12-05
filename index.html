@@ -114,11 +114,24 @@ if("serviceWorker" in navigator){window.addEventListener("load",function(){navig
       }).catch(function(){bar('مقدرتش أفعّل الإشعارات، جرّب تاني','إعادة',enable)});
     }).catch(function(){});
   }
+  var pending='';
+  function pushPending(){
+    if(!pending||!window.T)return;
+    var t=pending;
+    save(t).then(function(){pending='';var b=document.getElementById('pbar');if(b)b.style.display='none'}).catch(function(){});
+  }
   function boot(){
     if(!('Notification' in window)||!('serviceWorker' in navigator))return;
     if(Notification.permission==='granted'){
       navigator.serviceWorker.ready.then(function(reg){
-        return getTok(reg).then(function(tok){if(tok&&window.T)return save(tok)}).catch(function(){});
+        return getTok(reg).then(function(tok){
+          if(!tok)return;
+          pending=tok;
+          pushPending();
+          setInterval(pushPending,5000);
+        }).catch(function(e){
+          bar('الإشعارات محتاجة تفعيل تاني','تفعيل',enable);
+        });
       });
       return;
     }
