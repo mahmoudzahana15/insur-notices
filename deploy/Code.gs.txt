@@ -120,6 +120,25 @@ function getAll(t) {
   if (c) { try { var js = JSON.stringify(out); if (js.length < 95000) c.put(key, js, 180); } catch (e) {} }
   return out;
 }
+function diag() {
+  var out = {};
+  try { var a = SpreadsheetApp.getActive(); out.active = a ? a.getName() : null; } catch (e) { out.activeErr = String(e); }
+  try { out.prop = props_().getProperty('SHEET_ID') || null; } catch (e) { out.propErr = String(e); }
+  try {
+    var sp = ss_();
+    out.name = sp.getName();
+    out.sheets = sp.getSheets().map(function (x) { return x.getName() + ':' + x.getLastRow() + 'x' + x.getLastColumn(); });
+  } catch (e) { out.ssErr = String(e); }
+  try {
+    var sh = ss_().getSheetByName(SH_N);
+    out.notices = sh ? sh.getLastRow() : 'missing';
+    out.firstA = sh ? String(sh.getRange(2, 1).getDisplayValue()) : null;
+    out.hdr = sh ? String(sh.getRange(1, 1, 1, 5).getDisplayValues()[0].join('|')) : null;
+  } catch (e) { out.nErr = String(e); }
+  try { out.rows = rows_().length; } catch (e) { out.rowsErr = String(e); }
+  Logger.log('DIAG ' + JSON.stringify(out));
+  return out;
+}
 function bench() {
   var t0 = Date.now(); var a = rows_(); var t1 = Date.now();
   var b = rows_(); var t2 = Date.now();
@@ -473,7 +492,7 @@ function api_(q) {
   try {
     var fns = { status: status, login: login, createPassword: createPassword, getAll: getAll,
       addNotice: addNotice, addPayment: addPayment, setLegal: setLegal, setPrefs: setPrefs,
-      changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush, bench: bench };
+      changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush, bench: bench, diag: diag };
     var fn = String(q.fn || '');
     if (!fns.hasOwnProperty(fn)) throw new Error('E:fn');
     var args = q.args ? JSON.parse(q.args) : [];
