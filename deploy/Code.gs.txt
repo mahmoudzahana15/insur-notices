@@ -343,6 +343,14 @@ function testPush(t) {
   return { subs: subs.length, code: r.code, body: r.body };
 }
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
+
+function diagPush() {
+  var r = pushOne_({ endpoint: 'https://fcm.googleapis.com/fcm/send/AAAA_TEST_INVALID:APA91bTEST' }, 'اختبار', 'اختبار', './');
+  var out = { code: r.code, body: String(r.body).slice(0, 200) };
+  Logger.log('DIAG ' + JSON.stringify(out));
+  return out;
+}
+
 function setupPush() {
   var sh = subsSheet_();
   var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'pushDue'; });
