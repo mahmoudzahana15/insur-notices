@@ -1,7 +1,7 @@
 /** @OnlyCurrentDoc */
 // تطبيق إخطارات التأمين النهائي - ملف واحد (Code.gs). الصقه كله في Apps Script.
 var SH_N = 'الإخطارات', SH_P = 'المدفوعات';
-var MAX_FAILS = 5, LOCK_MIN = 5, SESSION_DAYS = 7;
+var MAX_FAILS = 5, LOCK_MIN = 5, SESSION_IDLE_MIN = 10;
 
 function doGet(e) {
   var q = (e && e.parameter) || {};
@@ -44,13 +44,13 @@ function sessMap_() {
 function sessSave_(m) { props_().setProperty('SESS', JSON.stringify(m)); }
 function newToken_() {
   var t = Utilities.getUuid() + Utilities.getUuid();
-  var m = sessMap_(), now = Date.now(), lim = SESSION_DAYS * 86400000;
+  var m = sessMap_(), now = Date.now(), lim = SESSION_IDLE_MIN * 60000;
   for (var k in m) { if (now - Number(m[k] || 0) > lim) delete m[k]; }
   m[t] = now; sessSave_(m); return t;
 }
 function auth_(t) {
   if (!t) throw new Error('E:session');
-  var m = sessMap_(), now = Date.now(), lim = SESSION_DAYS * 86400000, u = Number(m[t] || 0);
+  var m = sessMap_(), now = Date.now(), lim = SESSION_IDLE_MIN * 60000, u = Number(m[t] || 0);
   if (!u || now - u > lim) { if (u) { delete m[t]; sessSave_(m); } throw new Error('E:session'); }
   m[t] = now; sessSave_(m);
 }
