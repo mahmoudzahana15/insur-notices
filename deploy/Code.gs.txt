@@ -322,7 +322,7 @@ function fcmToken_() {
   c.put(k, d.access_token, Math.max(60, (Number(d.expires_in) || 3600) - 300));
   return d.access_token;
 }
-function pushOne_(sub, title, body, link, badge) {
+function pushOne_(sub, title, body, link, badge, no) {
   var tok = String(sub.endpoint).split('/').pop();
   var payload = {
     message: {
@@ -337,7 +337,7 @@ function pushOne_(sub, title, body, link, badge) {
         },
         fcm_options: { link: link || './' }
       },
-      data: { url: link || './', badge: String(badge || 0) }
+      data: { url: link || './', badge: String(badge || 0), no: String(no || '') }
     }
   };
   var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + FCM_PROJECT + '/messages:send', {
@@ -389,7 +389,7 @@ function pushDue() {
     var body = x.co + (x.left ? ' · المتبقي ' + x.left : '');
     var ok = 0;
     subs.forEach(function (s) {
-      var r = pushOne_(s, title, body, './', items.length);
+      var r = pushOne_(s, title, body, './', items.length, x.no);
       if (r.code === 200) ok++;
       else if (r.code === 404 || r.code === 410) dead.push(s.row);
       else err = r.code + ':' + r.body;
