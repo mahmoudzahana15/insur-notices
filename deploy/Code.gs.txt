@@ -1,7 +1,7 @@
 /** @OnlyCurrentDoc */
 // تطبيق إخطارات التأمين النهائي - ملف واحد (Code.gs). الصقه كله في Apps Script.
 var SH_N = 'الإخطارات', SH_P = 'المدفوعات';
-var MAX_FAILS = 5, LOCK_MIN = 5, SESSION_SEC = 43200;
+var MAX_FAILS = 5, LOCK_MIN = 5, SESSION_DAYS = 7;
 
 function doGet(e) {
   var q = (e && e.parameter) || {};
@@ -38,14 +38,21 @@ function checkPw_(pw) {
   Utilities.sleep(1000 * f);
   return { ok: false, msg: 'E:wrong:' + (MAX_FAILS - f) };
 }
+function sessMap_() {
+  try { return JSON.parse(props_().getProperty('SESS') || '{}') || {}; } catch (e) { return {}; }
+}
+function sessSave_(m) { props_().setProperty('SESS', JSON.stringify(m)); }
 function newToken_() {
   var t = Utilities.getUuid() + Utilities.getUuid();
-  CacheService.getScriptCache().put('S_' + t, '1', SESSION_SEC); return t;
+  var m = sessMap_(), now = Date.now(), lim = SESSION_DAYS * 86400000;
+  for (var k in m) { if (now - Number(m[k] || 0) > lim) delete m[k]; }
+  m[t] = now; sessSave_(m); return t;
 }
 function auth_(t) {
-  var c = CacheService.getScriptCache();
-  if (!t || !c.get('S_' + t)) throw new Error('E:session');
-  c.put('S_' + t, '1', SESSION_SEC);
+  if (!t) throw new Error('E:session');
+  var m = sessMap_(), now = Date.now(), lim = SESSION_DAYS * 86400000, u = Number(m[t] || 0);
+  if (!u || now - u > lim) { if (u) { delete m[t]; sessSave_(m); } throw new Error('E:session'); }
+  m[t] = now; sessSave_(m);
 }
 function createPassword(pw, pw2) {
   if (props_().getProperty('PW_HASH')) throw new Error('E:pwExists');
@@ -64,7 +71,9 @@ function changePassword(t, cur, pw, pw2) {
   if (!r.ok) throw new Error(r.msg);
   if (!pw || pw.length < 8) throw new Error('E:pwShort');
   if (pw !== pw2) throw new Error('E:pwMismatch');
-  setPw_(pw); return { ok: true };
+  setPw_(pw);
+  var m = {}; m[t] = Date.now(); sessSave_(m);
+  return { ok: true };
 }
 
 // ---------- البيانات ----------
