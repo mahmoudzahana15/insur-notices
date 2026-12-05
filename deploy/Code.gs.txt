@@ -94,14 +94,36 @@ function rows_() {
   }
   return out;
 }
+function gaVer_() {
+  try { return Number(props_().getProperty('GA_VER') || '0'); } catch (e) { return 0; }
+}
+function bumpGa_() {
+  try { props_().setProperty('GA_VER', String(gaVer_() + 1)); } catch (e) {}
+}
+function slim_(x) {
+  return { no: x.no, co: x.co, op: x.op, who: x.who, due: x.due, days: x.days, need: x.need,
+    cur: x.cur, left: x.left, stLeft: x.stLeft, phase: x.phase, status: x.status,
+    stageDue: x.stageDue, fy: x.fy, alert: x.alert };
+}
 function getAll(t) {
   auth_(t);
+  var c = null;
+  try { c = CacheService.getScriptCache(); } catch (e) { c = null; }
+  var key = 'ga' + gaVer_();
+  if (c) { try { var hit = c.get(key); if (hit) return JSON.parse(hit); } catch (e) {} }
   var list = rows_().filter(function (x) { return !x.deleted; });
   var counts = {};
   list.forEach(function (x) { counts[x.phase] = (counts[x.phase] || 0) + 1; });
   var ad = Number(ss_().getSheetByName('الإعدادات').getRange('B5').getValue());
   if (isNaN(ad)) ad = 2;
-  return { list: list, counts: counts, nextNo: nextNo_(list), who: whoList_(list), alertDays: ad };
+  var out = { list: list.map(slim_), counts: counts, nextNo: nextNo_(list), who: whoList_(list), alertDays: ad };
+  if (c) { try { var js = JSON.stringify(out); if (js.length < 95000) c.put(key, js, 180); } catch (e) {} }
+  return out;
+}
+function bench() {
+  var t0 = Date.now(); var a = rows_(); var t1 = Date.now();
+  var b = rows_(); var t2 = Date.now();
+  return { rows: a.length, read1: t1 - t0, read2: t2 - t1, ver: gaVer_() };
 }
 function whoList_(list) {
   var s = {}; list.forEach(function (x) { if (x.who) s[x.who] = 1; }); return Object.keys(s);
@@ -451,12 +473,13 @@ function api_(q) {
   try {
     var fns = { status: status, login: login, createPassword: createPassword, getAll: getAll,
       addNotice: addNotice, addPayment: addPayment, setLegal: setLegal, setPrefs: setPrefs,
-      changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush };
+      changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush, bench: bench };
     var fn = String(q.fn || '');
     if (!fns.hasOwnProperty(fn)) throw new Error('E:fn');
     var args = q.args ? JSON.parse(q.args) : [];
     if (!(args instanceof Array)) args = [args];
     out = { ok: true, data: fns[fn].apply(null, args) };
+    if (fn === 'addNotice' || fn === 'addPayment' || fn === 'setLegal') { bumpGa_(); }
   } catch (err) {
     out = { ok: false, err: String(err && err.message ? err.message : err) };
   }
