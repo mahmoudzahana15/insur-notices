@@ -377,6 +377,24 @@ function testPush(t) {
   Logger.log('TESTPUSH ' + JSON.stringify(out));
   return out;
 }
+function diagSubs() {
+  var subs = listSubs_(), out = [], at = null;
+  try { at = fcmToken_(); } catch (e) { out.push({ err: String(e).slice(0, 120) }); }
+  subs.slice().reverse().forEach(function (s) {
+    var ep = String(s.endpoint), tok = ep.split('/').pop();
+    var d = { row: s.row, len: tok.length, apa: tok.indexOf(':APA') >= 0, dots: tok.split('.').length, epLen: ep.length };
+    if (at) {
+      try {
+        var r = UrlFetchApp.fetch('https://iid.googleapis.com/iid/info/' + encodeURIComponent(tok) + '?details=true',
+          { headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true });
+        d.iid = r.getResponseCode() + ' ' + String(r.getContentText()).slice(0, 260);
+      } catch (e) { d.iid = 'ERR ' + String(e).slice(0, 100); }
+    }
+    out.push(d);
+  });
+  Logger.log('DIAGSUBS ' + JSON.stringify(out));
+  return out;
+}
 function tryPush_() { try { pushDue(); } catch (e) { Logger.log('push fail: ' + e); } }
 
 function diagPush() {
