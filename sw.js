@@ -1,4 +1,4 @@
-var C = 'nt-2.27';
+var C = 'nt-2.28';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './logo-lockup.png', './logo-square.png', './logo-lockup-white.png', './logo-square-white.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(C).then(function (c) { return c.addAll(ASSETS); }).catch(function(){}).then(function () { return self.skipWaiting(); }));
@@ -8,6 +8,10 @@ self.addEventListener('activate', function (e) {
     return Promise.all(ks.filter(function (k) { return k !== C; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+self.addEventListener('message', function (e) {
+  if (e.data === 'SKIP_WAITING') { self.skipWaiting(); }
+});
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   var u = new URL(req.url);
