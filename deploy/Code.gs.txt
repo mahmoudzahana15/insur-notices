@@ -291,7 +291,7 @@ function sa_() {
   return JSON.parse(raw);
 }
 function fcmToken_() {
-  var c = CacheService.getScriptCache(), k = 'FCMT', v = c.get(k);
+  var c = CacheService.getScriptCache(), k = 'FCMT2', v = c.get(k);
   if (v) return v;
   var sa = sa_(), now = Math.floor(Date.now() / 1000);
   var b64 = function (o) { return Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, ''); };
