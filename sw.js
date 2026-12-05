@@ -1,4 +1,4 @@
-var C = 'nt-2.39';
+var C = 'nt-2.40';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.webp', './logo-square.webp', './logo-lockup-white.webp', './logo-square-white.webp'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
