@@ -84,13 +84,31 @@ function fmt_(v) {
 }
 function rows_() {
   var sh = ss_().getSheetByName(SH_N);
-  var v = sh.getRange(2, 1, 1000, 30).getDisplayValues();
+  var v = sh.getRange(2, 1, 1000, 34).getDisplayValues();
+  var ah = sh.getRange(2, 34, 1000, 1).getValues();
   var out = [];
   for (var i = 0; i < v.length; i++) {
     var r = v[i]; if (r[0] === '') continue;
     out.push({ row: i + 2, no: r[0], co: r[1], op: r[2], who: r[3], signed: r[4], due: r[5], days: r[6],
       urgent: r[7], total: r[8], pct: r[9], need: r[10], stamps: r[11], cur: r[12], paid: r[13], left: r[14],
-      stPaid: r[15], stLeft: r[16], phase: r[17], todo: r[18], state: r[21], notes: r[22], deleted: r[23] === 'TRUE', fy: r[24], stageDue: r[26], status: r[27], legal: r[28], alert: r[29] });
+      stPaid: r[15], stLeft: r[16], phase: r[17], todo: r[18], state: r[21], notes: r[22], deleted: r[23] === 'TRUE', fy: r[24], stageDue: r[26], status: r[27], legal: r[28], alert: r[29], adr: r[30], req: r[31], settled: r[32] === 'TRUE', payCol: fmt_(ah[i][0]) });
+  }
+  return out;
+}
+function payMap_() {
+  var out = {}, sh = ss_().getSheetByName(SH_P);
+  if (!sh) return out;
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return out;
+  var v = sh.getRange(2, 1, n, 10).getDisplayValues();
+  for (var i = 0; i < v.length; i++) {
+    var r = v[i];
+    var key = String(r[9] || '').trim(); if (!key) continue;
+    if (String(r[3] || '').trim() !== 'تأمين') continue;
+    var d = String(r[1] || '').trim(); if (!d) continue;
+    var cur = out[key];
+    if (!cur) out[key] = { first: d, last: d, row: i + 2 };
+    else { if (d < cur.first) { cur.first = d; cur.row = i + 2; } if (d > cur.last) cur.last = d; }
   }
   return out;
 }
@@ -103,7 +121,8 @@ function bumpGa_() {
 function slim_(x) {
   return { no: x.no, co: x.co, op: x.op, who: x.who, due: x.due, days: x.days, need: x.need,
     cur: x.cur, left: x.left, stLeft: x.stLeft, phase: x.phase, status: x.status,
-    stageDue: x.stageDue, fy: x.fy, alert: x.alert };
+    stageDue: x.stageDue, fy: x.fy, alert: x.alert, adr: x.adr, req: x.req, total: x.total, settled: x.settled, signed: x.signed,
+    payFirst: x.payFirst || '', payLast: x.payLast || '', payCol: x.payCol || '' };
 }
 function getAll(t) {
   auth_(t);
@@ -111,7 +130,9 @@ function getAll(t) {
   try { c = CacheService.getScriptCache(); } catch (e) { c = null; }
   var key = 'ga' + gaVer_();
   if (c) { try { var hit = c.get(key); if (hit) return JSON.parse(hit); } catch (e) {} }
+  var pm = payMap_();
   var list = rows_().filter(function (x) { return !x.deleted; });
+  list.forEach(function (x) { var p = pm[String(x.no) + '|' + String(x.fy || '')]; x.payFirst = p ? p.first : ''; x.payLast = p ? p.last : ''; });
   var counts = {};
   list.forEach(function (x) { counts[x.phase] = (counts[x.phase] || 0) + 1; });
   var ad = Number(ss_().getSheetByName('الإعدادات').getRange('B5').getValue());
@@ -151,6 +172,7 @@ function addNotice(t, d) {
     sh.getRange(r, 1, 1, 5).setValues([[no, d.co, d.op, d.who || '', signed]]);
     sh.getRange(r, 9).setValue(total);
     sh.getRange(r, 12, 1, 2).setValues([[stamps, d.cur]]);
+    sh.getRange(r, 31, 1, 2).setValues([[String(d.adr || '').slice(0, 500), String(d.req || '').slice(0, 200)]]);
     SpreadsheetApp.flush();
     tryPush_();
     return { ok: true, row: r };
@@ -183,6 +205,52 @@ function addPayment(t, d) {
   } finally { lock.releaseLock(); }
 }
 
+function setPaid(t, no, fy, on) {
+  auth_(t);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var n = rows_().filter(function (x) { return !x.deleted && String(x.no) === String(no) && x.fy === fy; })[0];
+    if (!n) throw new Error('E:noNotice');
+    ss_().getSheetByName(SH_N).getRange(n.row, 33).setValue(Number(on) === 1);
+    SpreadsheetApp.flush();
+    tryPush_();
+    return { ok: true, row: n.row };
+  } finally { lock.releaseLock(); }
+}
+
+function setPayDate(t, no, fy, date) {
+  auth_(t);
+  var ds = String(date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) throw new Error('E:badDate');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var mode = '', row = 0;
+    var sh = ss_().getSheetByName(SH_P);
+    var key = String(no) + '|' + String(fy);
+    if (sh) {
+      var n = sh.getLastRow() - 1;
+      if (n >= 1) {
+        var v = sh.getRange(2, 1, n, 10).getDisplayValues();
+        for (var i = 0; i < v.length; i++) {
+          if (String(v[i][9] || '').trim() !== key) continue;
+          if (String(v[i][3] || '').trim() !== 'تأمين') continue;
+          if (!String(v[i][1] || '').trim()) continue;
+          row = i + 2; mode = 'payment'; break;
+        }
+      }
+    }
+    if (mode === 'payment') {
+      sh.getRange(row, 2).setValue(parseDate_(ds));
+    } else {
+      var n2 = rows_().filter(function (x) { return !x.deleted && String(x.no) === String(no) && x.fy === fy; })[0];
+      if (!n2) throw new Error('E:noNotice');
+      ss_().getSheetByName(SH_N).getRange(n2.row, 34).setValue(parseDate_(ds));
+      mode = 'column'; row = n2.row;
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, mode: mode, row: row };
+  } finally { lock.releaseLock(); }
+}
 function setLegal(t, no, fy, on) {
   auth_(t);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -467,14 +535,14 @@ function api_(q) {
   var out;
   try {
     var fns = { status: status, login: login, createPassword: createPassword, getAll: getAll,
-      addNotice: addNotice, addPayment: addPayment, setLegal: setLegal, setPrefs: setPrefs,
+      addNotice: addNotice, addPayment: addPayment, setLegal: setLegal, setPaid: setPaid, setPayDate: setPayDate, setPrefs: setPrefs,
       changePassword: changePassword, saveSub: saveSub, delSub: delSub, testPush: testPush };
     var fn = String(q.fn || '');
     if (!fns.hasOwnProperty(fn)) throw new Error('E:fn');
     var args = q.args ? JSON.parse(q.args) : [];
     if (!(args instanceof Array)) args = [args];
     out = { ok: true, data: fns[fn].apply(null, args) };
-    if (fn === 'addNotice' || fn === 'addPayment' || fn === 'setLegal') { bumpGa_(); }
+    if (fn === 'addNotice' || fn === 'addPayment' || fn === 'setLegal' || fn === 'setPaid' || fn === 'setPayDate') { bumpGa_(); }
   } catch (err) {
     out = { ok: false, err: String(err && err.message ? err.message : err) };
   }
