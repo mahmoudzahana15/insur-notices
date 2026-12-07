@@ -1,4 +1,4 @@
-var C = 'nt-2.44';
+var C = 'nt-2.54';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.webp', './logo-square.webp', './logo-lockup-white.webp', './logo-square-white.webp', './f-ta400a.woff2', './f-ta400l.woff2', './f-ta500a.woff2', './f-ta500l.woff2', './f-ta700a.woff2', './f-ta700l.woff2', './f-sig.woff2'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
@@ -89,19 +89,34 @@ try {
 } catch (e) {}
 
 self.addEventListener('notificationclick', function (e) {
-  e.notification.close();
+  try { e.notification.close(); } catch (_) {}
   var base = self.registration.scope;
   var data = e.notification.data || {};
   var u = data.url || './?a=';
   var target = new URL(u, base).href;
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) {
-      var c = list[i];
-      if (c.url && c.url.indexOf(base) === 0) {
-        var msg = { type: 'insOpenAlert', url: target, aid: data.aid || '', no: data.no || '' };
-        return Promise.resolve(c.focus()).then(function () { try { c.postMessage(msg); } catch (_) {} });
+  var myTag = String(e.notification.tag || '');
+  var myNo = String(data.no || '');
+  var myAid = String(data.aid || '');
+  // Close only this notification and its duplicates for the same notice; leave other unread alerts alone.
+  var clearDup = self.registration.getNotifications().then(function (list) {
+    (list || []).forEach(function (x) {
+      var d = x.data || {};
+      var same = (myTag && String(x.tag || '') === myTag) ||
+                 (myNo && String(d.no || '') === myNo) ||
+                 (myAid && String(d.aid || '') === myAid);
+      if (same) { try { x.close(); } catch (_) {} }
+    });
+  }).catch(function () {});
+  e.waitUntil(clearDup.then(function () {
+    return clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (c.url && c.url.indexOf(base) === 0) {
+          var msg = { type: 'insOpenAlert', url: target, aid: data.aid || '', no: data.no || '' };
+          return Promise.resolve(c.focus()).then(function () { try { c.postMessage(msg); } catch (_) {} });
+        }
       }
-    }
-    return clients.openWindow(target);
+      return clients.openWindow(target);
+    });
   }));
 });
