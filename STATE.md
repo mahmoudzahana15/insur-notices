@@ -21,6 +21,10 @@ This repository is a **mirror of the live code**, not the deploy source. It is k
 sync by hand: `index.html` + `sw.js` + assets are exactly what the live site serves,
 and `deploy/Code.gs.txt` is exactly what the Apps Script editor holds.
 
+GitHub's web editor normalises the trailing newline when a file is saved here, so a file
+may end with one newline more or fewer than the live copy; the content is otherwise
+identical. Compare with `diff`, not `cmp`.
+
 ## How the pieces fit
 
 - **index.html** — the entire front-end app (single file: HTML + CSS + JS, Arabic/English,
