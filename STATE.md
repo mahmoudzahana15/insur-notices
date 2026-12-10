@@ -8,10 +8,10 @@ Owner: Mahmoud Salah (محمود صلاح) — Egyptian Airports Company. App cr
 
 | Thing | Value |
 |---|---|
-| App (PWA) | https://insur-notices.web.app/ — **version 2.54** |
+| App (PWA) | https://insur-notices.web.app/ — **version 2.57** |
 | Hosting | Firebase Hosting site `insur-notices` (Google infra; `netlify.app` and `pages.dev` are blocked in Egypt) |
 | Apps Script project | `1jaw2E-ELZAlUcj5pwZRBh_FajRXcnErF_TOKnZ0UAeb2NqvJJf9XLYi6` |
-| Apps Script deployed version | **18** (deployed 2026-12-07 07:42 EET) |
+| Apps Script deployed version | **19** (deployed 2026-12-10 06:25 EET) |
 | Apps Script web app URL | https://script.google.com/macros/s/AKfycby3vd_xL6H_c9bdm4vauD-DBsvAS6k1AjB0QtIwvhSXBK3ANucJbKHHomOm3JEl03p7Hw/exec |
 | Deployment ID | `AKfycby3vd_xL6H_c9bdm4vauD-DBsvAS6k1AjB0QtIwvhSXBK3ANucJbKHHomOm3JEl03p7Hw` |
 | Google account | mahmoudzahana15@gmail.com (Sheets / Drive / Gmail / Apps Script) |
@@ -80,6 +80,7 @@ numbering start, alert days, 30% rate) · `دليل الاستخدام` · `حو
 | AF | الجهة الطالبة | added 2026-12-06 (requesting department) |
 | AG | تم سداد التأمين | TRUE = Mahmoud ticked "insurance fully paid": phase becomes «تم سداد التأمين», countdown and alerts stop |
 | AH | تاريخ سداد الشركة (فعلي) | actual company payment date; editable in the app via `setPayDate` |
+| AI | رقم تواصل الشركة | company contact number, stored as text; editable in the app detail screen via `setPhone` |
 
 ## Stages (phase values in R)
 
@@ -101,8 +102,10 @@ numbering start, alert days, 30% rate) · `دليل الاستخدام` · `حو
 7. Payment currency is derived from the payment type: insurance → notice currency,
    stamps → EGP. Never mix them.
 
-## App features (2.54)
+## App features (2.57)
 
+Tapping a notice in الإخطارات opens a full detail screen (all money fields, dates, address,
+requesting entity, status, notes, and the company contact field with its own save button).
 Tabs: الرئيسية (dashboard) · الإخطارات (list + search) · إخطار جديد (new notice) ·
 دفعة (payment) · التنبيهات (alerts) · الإعدادات · حول النظام.
 - Card shows: value, required 30%, remaining, stamps, notice issue date, company payment
@@ -123,7 +126,7 @@ daily trigger runs `pushDue` at **09:00** Cairo, warns at **LEAD_DAYS = 2** and 
 ## Server API actions (`?api=1&fn=`)
 
 `status, login, createPassword, getAll, addNotice, addPayment, setLegal, setPaid,
-setPayDate, setPrefs, changePassword, saveSub, delSub, testPush`
+setPayDate, setPhone, setPrefs, changePassword, saveSub, delSub, testPush`
 Sessions: token in script properties, 10-minute idle timeout; 5 failed password attempts
 lock login for 5 minutes.
 
