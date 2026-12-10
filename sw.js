@@ -1,4 +1,4 @@
-var C = 'nt-2.54';
+var C = 'nt-2.57';
 var ASSETS = ['./manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-180.png', './badge-96.png', './badge-72.png', './logo-lockup.webp', './logo-square.webp', './logo-lockup-white.webp', './logo-square-white.webp', './f-ta400a.woff2', './f-ta400l.woff2', './f-ta500a.woff2', './f-ta500l.woff2', './f-ta700a.woff2', './f-ta700l.woff2', './f-sig.woff2'];
 self.addEventListener('install', function (e) {
   try { self.skipWaiting(); } catch (err) {}
